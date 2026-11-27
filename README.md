@@ -36,3 +36,15 @@ the `web` service once the zone is yours.
 1. Delete the page markup, keep the route.
 2. Add your own table to the migration in `src/`, then read `DATABASE_URL` once at startup.
   3. Change `UI_BRAND`'s `default` in `environment.yaml`, or move it into `x-platfolio.services.web.environmentValues.staging` so staging and production differ inside the platform description rather than across two deployments (D56).
+
+## Shared Identity
+
+The app stays usable without a binding. To enable sign-in, load the private installation's
+per-environment OpenBao placement into the web process. It supplies the issuer, JWKS URI,
+client ID, and exact `/auth/callback` URL. A confidential client also needs the placed
+client secret. Give the runtime read access to its own placement only.
+
+Use `/login` to sign in with the application realm and `/api/session` to verify the app
+session. Sign-in uses the authorization code flow with PKCE. The app keeps session IDs
+in memory and clears sessions on a restart. HTTP origins are accepted on IPv4 loopback
+for local testing.
