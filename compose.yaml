@@ -23,13 +23,15 @@ services:
 x-platfolio:
   metadata:
     name: starter-web
-    version: 0.1.0
+    version: 0.1.1
     title: Starter Web Service
     summary: An externally reachable UI plus a JSON API, with a managed Postgres.
     kind: web
     mode: development
   requires:
     platfolio: ">=0.4.0 <1"
+  capabilities:
+    - { capability: identity, as: [OIDC_ISSUER, OIDC_JWKS_URI, OIDC_CLIENT_ID, OIDC_REDIRECT_URI, OIDC_CLIENT_SECRET], required: false }
   resources:
     database: { name: app-db, kind: postgres }
   environments:

@@ -26,3 +26,9 @@ variables:
   default: Starter
   deployedTo: platform:default
   note: Shown in the page header; safe to change per deployment.
+- { name: OIDC_ISSUER, kind: output, secret: false, environments: all, service: web, from: 'identity#issuer', deployedTo: tenant:to-supply, note: Application issuer from the private binding. }
+- { name: OIDC_JWKS_URI, kind: output, secret: false, environments: all, service: web, from: 'identity#jwks_uri', deployedTo: tenant:to-supply, note: Application realm signing keys. }
+- { name: OIDC_CLIENT_ID, kind: output, secret: false, environments: all, service: web, from: 'identity#client_id', deployedTo: tenant:to-supply, note: Per-environment application client. }
+- { name: OIDC_REDIRECT_URI, kind: value, secret: false, environments: all, service: web, deployedTo: tenant:to-supply, note: The approved callback placed with the client configuration. }
+- { name: OIDC_CLIENT_SECRET, kind: output, secret: true, environments: all, service: web, from: 'identity#client_secret', deployedTo: tenant:to-supply, note: OpenBao placement for a confidential client. }
+- { name: HOST, kind: value, secret: false, environments: all, service: web, deployedTo: tenant:to-supply, note: Optional listen address. }

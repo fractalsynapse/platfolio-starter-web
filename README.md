@@ -1,7 +1,6 @@
 # Starter web service
 
-A UI and a JSON API in one container, with a managed Postgres attached. It is a starting point, not a
-framework: three routes, no build step, no dependencies.
+A UI and a JSON API in one container, with a managed Postgres attached and optional OIDC sign-in.
 
 ```sh
 docker compose -f compose.yaml -f compose.dev.yaml up --build   # local, builds from source
@@ -15,9 +14,8 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build   # local, builds 
 
 ## What platfolio does with it
 
-  `compose.yaml` plus the `x-platfolio` block is the whole hosting description: the service is public, the
-  database is provisioned and its URL arrives as `DATABASE_URL` -- wiring platfolio resolves, never something a
-  teammate pastes into a settings screen.
+  The starter template uses the hosting definitions in `compose.yaml`. OCI publication pairs that same
+  Compose file with `platfolio.marketplace.yaml`. Platfolio provisions the database and wires `DATABASE_URL`.
 
   `environment.yaml` at the root of this repository is the registry (D58): one entry per variable this platform
   reads or deploys, saying whether it is a `secret` (a custody claim -- platfolio delivers it into your provider
@@ -36,3 +34,26 @@ the `web` service once the zone is yours.
 1. Delete the page markup, keep the route.
 2. Add your own table to the migration in `src/`, then read `DATABASE_URL` once at startup.
   3. Change `UI_BRAND`'s `default` in `environment.yaml`, or move it into `x-platfolio.services.web.environmentValues.staging` so staging and production differ inside the platform description rather than across two deployments (D56).
+
+## Shared Identity
+
+The app stays usable without a binding. To enable sign-in, load the private installation's
+per-environment OpenBao placement into the web process. It supplies the issuer, JWKS URI,
+client ID, and exact `/auth/callback` URL. A confidential client also needs the placed
+client secret. Give the runtime read access to its own placement only.
+
+Use `/login` to sign in with the application realm and `/api/session` to verify the app
+session. Sign-in uses the authorization code flow with PKCE. The app keeps session IDs
+in memory and clears sessions on a restart. HTTP origins are accepted on IPv4 loopback
+for local testing.
+
+## Publish an OCI release to Platfolio
+
+In the hub team's **Connections → Publish from GitHub**, install the GitHub App for this repository
+and authorize it. Select Starter Web, choose **Hosted application**, and enter the version and offer.
+Use the same listing slug and title to publish the next version.
+
+The default branch includes the publishing workflow. GitHub Actions builds the image once, requests
+a scoped upload grant using its job identity, and publishes the exact digest with `compose.yaml`,
+`environment.yaml`, and the deployment settings in `platfolio.marketplace.yaml`. The same Compose file
+works for local development. GitHub Actions shows the build and publication result.
