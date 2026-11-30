@@ -1,0 +1,22 @@
+platform:
+  metadata:
+    name: starter-web
+    version: 0.1.1
+    title: Starter Web with OIDC
+    summary: An independently hosted web app with optional Shared Identity.
+    kind: web
+    mode: development
+  capabilities:
+    - { capability: identity, as: [OIDC_ISSUER, OIDC_JWKS_URI, OIDC_CLIENT_ID, OIDC_REDIRECT_URI, OIDC_CLIENT_SECRET], required: false }
+  resources:
+    database: { name: app-db, kind: postgres }
+  environments:
+    production: { enabled: true, branch: main }
+    staging: { enabled: true, branch: staging }
+    preview: { enabled: false }
+  lifecycle: { onSuspend: scale-to-zero, onEject: [compose, data-export], onDelete: { graceDays: 30, backupAgeOutDays: 90 } }
+services:
+  web:
+    hosting:
+      public: true
+      environments: [production, staging]

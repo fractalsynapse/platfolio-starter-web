@@ -1,7 +1,6 @@
 # Starter web service
 
-A UI and a JSON API in one container, with a managed Postgres attached. It is a starting point, not a
-framework: three routes, no build step, no dependencies.
+A UI and a JSON API in one container, with a managed Postgres attached and optional OIDC sign-in.
 
 ```sh
 docker compose -f compose.yaml -f compose.dev.yaml up --build   # local, builds from source
@@ -15,9 +14,8 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build   # local, builds 
 
 ## What platfolio does with it
 
-  `compose.yaml` plus the `x-platfolio` block is the whole hosting description: the service is public, the
-  database is provisioned and its URL arrives as `DATABASE_URL` -- wiring platfolio resolves, never something a
-  teammate pastes into a settings screen.
+  The starter template uses the hosting definitions in `compose.yaml`. OCI publication pairs that same
+  Compose file with `platfolio.marketplace.yaml`. Platfolio provisions the database and wires `DATABASE_URL`.
 
   `environment.yaml` at the root of this repository is the registry (D58): one entry per variable this platform
   reads or deploys, saying whether it is a `secret` (a custody claim -- platfolio delivers it into your provider
@@ -48,3 +46,18 @@ Use `/login` to sign in with the application realm and `/api/session` to verify 
 session. Sign-in uses the authorization code flow with PKCE. The app keeps session IDs
 in memory and clears sessions on a restart. HTTP origins are accepted on IPv4 loopback
 for local testing.
+
+## Publish an OCI release to Platfolio
+
+Register a hosted application in the hub marketplace. In the publisher repository's protected
+`marketplace-publisher` environment, set `MARKETPLACE_API`, `MARKETPLACE_ISSUER`,
+`MARKETPLACE_PUBLISHER_TEAM`, `MARKETPLACE_PLATFORM`, and `MARKETPLACE_CLIENT`. Store
+`MARKETPLACE_CLIENT_SECRET` as an environment secret for a dedicated Keycloak service account that
+owns the publisher team. Configure its access token with the `platfolio-api` audience and `platfolio.user`
+scope. Set `MARKETPLACE_RELEASE_TOOLS_REF` to the reviewed Platfolio commit containing the publisher command.
+
+Run **Publish Starter Web to Platfolio** for a reviewed source revision and an unused release
+version. The workflow builds the image once, asks the hub for a release-scoped registry grant,
+pushes the image, and publishes the exact digest with `compose.yaml`, `environment.yaml`, and
+the hosting settings in `platfolio.marketplace.yaml`. The application can still use the same
+Compose file locally.
