@@ -43,8 +43,11 @@ jobs:
         with:
           node-version-file: .publisher-tools/.nvmrc
       - run: corepack enable
-      - run: pnpm --dir .publisher-tools install --frozen-lockfile
+      - name: Install the pinned publishing tools
+        working-directory: .publisher-tools
+        run: pnpm install --frozen-lockfile
       - name: Push and publish the exact digest
+        working-directory: .publisher-tools
         env:
           INTENT: ${{ github.event.client_payload.intent_id }}
           RELEASE_VERSION: ${{ github.event.client_payload.version }}
@@ -53,7 +56,7 @@ jobs:
           MARKETPLACE_PLATFORM: ${{ github.event.client_payload.platform_id }}
           MARKETPLACE_OFFER: ${{ github.event.client_payload.offer }}
         run: |
-          pnpm --dir .publisher-tools exec tsx scripts/publish-marketplace-bundle.ts \
+          pnpm exec tsx scripts/publish-marketplace-bundle.ts \
             --api "$MARKETPLACE_API" --team "$MARKETPLACE_PUBLISHER_TEAM" --platform "$MARKETPLACE_PLATFORM" \
             --intent "$INTENT" --version "$RELEASE_VERSION" --offer "$MARKETPLACE_OFFER" \
             --compose "$GITHUB_WORKSPACE/compose.yaml" --inventory "$GITHUB_WORKSPACE/environment.yaml" \
