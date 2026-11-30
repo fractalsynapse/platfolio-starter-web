@@ -49,15 +49,11 @@ for local testing.
 
 ## Publish an OCI release to Platfolio
 
-Register a hosted application in the hub marketplace. In the publisher repository's protected
-`marketplace-publisher` environment, set `MARKETPLACE_API`, `MARKETPLACE_ISSUER`,
-`MARKETPLACE_PUBLISHER_TEAM`, `MARKETPLACE_PLATFORM`, and `MARKETPLACE_CLIENT`. Store
-`MARKETPLACE_CLIENT_SECRET` as an environment secret for a dedicated Keycloak service account that
-owns the publisher team. Configure its access token with the `platfolio-api` audience and `platfolio.user`
-scope. Set `MARKETPLACE_RELEASE_TOOLS_REF` to the reviewed Platfolio commit containing the publisher command.
+In the hub team's **Connections → Publish from GitHub**, install the GitHub App for this repository
+and authorize it. Select Starter Web, choose **Hosted application**, and enter the version and offer.
+Use the same listing slug and title to publish the next version.
 
-Run **Publish Starter Web to Platfolio** for a reviewed source revision and an unused release
-version. The workflow builds the image once, asks the hub for a release-scoped registry grant,
-pushes the image, and publishes the exact digest with `compose.yaml`, `environment.yaml`, and
-the hosting settings in `platfolio.marketplace.yaml`. The application can still use the same
-Compose file locally.
+The default branch includes the publishing workflow. GitHub Actions builds the image once, requests
+a scoped upload grant using its job identity, and publishes the exact digest with `compose.yaml`,
+`environment.yaml`, and the deployment settings in `platfolio.marketplace.yaml`. The same Compose file
+works for local development. GitHub Actions shows the build and publication result.
