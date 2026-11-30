@@ -1,0 +1,53 @@
+name: Push private image to Platfolio spoke
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Private image tag
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Push to the spoke registry
+        env:
+          IMAGE: ${{ vars.PLATFOLIO_CI_IMAGE }}
+          TAG: ${{ inputs.tag }}
+          REGISTRY_USER: ${{ secrets.PLATFOLIO_CI_REGISTRY_USER }}
+          REGISTRY_PASSWORD: ${{ secrets.PLATFOLIO_CI_REGISTRY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE" =~ ^[A-Za-z0-9.-]+/platfolio/[a-f0-9]{64}/projects/[a-z0-9_\-]+$ ]]
+          [[ "$TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.\-]{0,127}$ ]]
+          [[ -n "$REGISTRY_USER" && -n "$REGISTRY_PASSWORD" ]]
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$REGISTRY_PASSWORD" | docker login "${IMAGE%%/*}" --username "$REGISTRY_USER" --password-stdin
+          docker build --label "org.opencontainers.image.version=$TAG" --tag "$IMAGE:$TAG" .
+          push="$(docker push "$IMAGE:$TAG")"
+          digest="$(sed -nE 's/^[^ ]+: digest: (sha256:[a-f0-9]{64}) size: [0-9]+$/\1/p' <<< "$push")"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf 'Private image digest `%s`\n' "$digest" >> "$GITHUB_STEP_SUMMARY"
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+        id: image
+      - name: Verify a fresh digest pull
+        env:
+          IMAGE: ${{ vars.PLATFOLIO_CI_IMAGE }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+          REGISTRY_USER: ${{ secrets.PLATFOLIO_CI_REGISTRY_USER }}
+          REGISTRY_PASSWORD: ${{ secrets.PLATFOLIO_CI_REGISTRY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$REGISTRY_PASSWORD" | docker login "${IMAGE%%/*}" --username "$REGISTRY_USER" --password-stdin
+          docker image prune --all --force >/dev/null
+          docker pull "$IMAGE@$DIGEST"

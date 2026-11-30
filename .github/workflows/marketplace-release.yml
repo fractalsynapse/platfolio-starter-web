@@ -23,6 +23,7 @@ jobs:
           [[ "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           [[ "$RELEASE_TOOLS_REF" =~ ^[a-f0-9]{40}$ ]]
       - name: Build the reviewed source once
+        if: ${{ !github.event.client_payload.spoke_digest }}
         env:
           RELEASE_VERSION: ${{ github.event.client_payload.version }}
         run: docker build --label "org.opencontainers.image.version=$RELEASE_VERSION" --tag starter-web:release .
@@ -55,9 +56,21 @@ jobs:
           MARKETPLACE_PUBLISHER_TEAM: ${{ github.event.client_payload.team_id }}
           MARKETPLACE_PLATFORM: ${{ github.event.client_payload.platform_id }}
           MARKETPLACE_OFFER: ${{ github.event.client_payload.offer }}
+          SPOKE_DIGEST: ${{ github.event.client_payload.spoke_digest }}
+          PLATFOLIO_CI_IMAGE: ${{ vars.PLATFOLIO_CI_IMAGE }}
+          PLATFOLIO_CI_MARKETPLACE_API: ${{ vars.PLATFOLIO_CI_MARKETPLACE_API }}
+          PLATFOLIO_CI_REGISTRY_USER: ${{ secrets.PLATFOLIO_CI_REGISTRY_USER }}
+          PLATFOLIO_CI_REGISTRY_PASSWORD: ${{ secrets.PLATFOLIO_CI_REGISTRY_PASSWORD }}
         run: |
+          set -euo pipefail
+          source_args=(--image starter-web:release)
+          if [[ -n "$SPOKE_DIGEST" ]]; then
+            [[ "$MARKETPLACE_API" == "$PLATFOLIO_CI_MARKETPLACE_API" ]]
+            [[ "$SPOKE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+            source_args=(--spoke-digest "$SPOKE_DIGEST")
+          fi
           pnpm exec tsx scripts/publish-marketplace-bundle.ts \
             --api "$MARKETPLACE_API" --team "$MARKETPLACE_PUBLISHER_TEAM" --platform "$MARKETPLACE_PLATFORM" \
             --intent "$INTENT" --version "$RELEASE_VERSION" --offer "$MARKETPLACE_OFFER" \
             --compose "$GITHUB_WORKSPACE/compose.yaml" --inventory "$GITHUB_WORKSPACE/environment.yaml" \
-            --configuration "$GITHUB_WORKSPACE/platfolio.marketplace.yaml" --service web --image starter-web:release
+            --configuration "$GITHUB_WORKSPACE/platfolio.marketplace.yaml" --service web "${source_args[@]}"
