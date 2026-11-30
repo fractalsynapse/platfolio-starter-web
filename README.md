@@ -57,3 +57,18 @@ The default branch includes the publishing workflow. GitHub Actions builds the i
 a scoped upload grant using its job identity, and publishes the exact digest with `compose.yaml`,
 `environment.yaml`, and the deployment settings in `platfolio.marketplace.yaml`. The same Compose file
 works for local development. GitHub Actions shows the build and publication result.
+
+## Push an image to your private spoke
+
+In your spoke team's **Connections → Private CI registry**, create a CI key for this repository.
+In the GitHub repository's Actions settings, save the image repository as the variable
+`PLATFOLIO_CI_IMAGE`. Save the one-time username and password as the secrets
+`PLATFOLIO_CI_REGISTRY_USER` and `PLATFOLIO_CI_REGISTRY_PASSWORD`.
+
+Run **Push private image to Platfolio spoke** in GitHub Actions and choose a tag. Copy the
+digest from the run summary. This workflow talks only to your private registry.
+
+To publish that image, set the repository variable `PLATFOLIO_CI_MARKETPLACE_API` to the
+HTTPS API origin of the hub you want to publish to. In **Publish from GitHub**, enter the
+digest in **Private spoke image digest** along with the version and offer. The publishing
+job copies that exact image and uses the deployment files from the default branch.
