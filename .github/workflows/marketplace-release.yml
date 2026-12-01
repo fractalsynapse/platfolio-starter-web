@@ -26,7 +26,22 @@ jobs:
         if: ${{ !github.event.client_payload.spoke_digest }}
         env:
           RELEASE_VERSION: ${{ github.event.client_payload.version }}
-        run: docker build --label "org.opencontainers.image.version=$RELEASE_VERSION" --tag starter-web:release .
+        run: |
+          schema=
+          case "$RELEASE_VERSION" in
+            0.1.4) schema=1 ;;
+            0.1.5) schema=2 ;;
+          esac
+          docker build --build-arg "RECOVERY_SCHEMA=$schema" --label "org.opencontainers.image.version=$RELEASE_VERSION" --tag starter-web:release .
+      - name: Declare the recovery schema for the rehearsal images
+        if: ${{ !github.event.client_payload.spoke_digest }}
+        env:
+          RELEASE_VERSION: ${{ github.event.client_payload.version }}
+        run: |
+          case "$RELEASE_VERSION" in
+            0.1.4) sed -i '/^platform:$/a\  dataRecovery: { schema: starter-web-1, service: web, path: /api/recovery-probe }' platfolio.marketplace.yaml ;;
+            0.1.5) sed -i '/^platform:$/a\  dataRecovery: { schema: starter-web-2, previousSchema: starter-web-1, service: web, path: /api/recovery-probe }' platfolio.marketplace.yaml ;;
+          esac
       - uses: actions/checkout@v7
         with:
           repository: fractalsynapse/platfolio
