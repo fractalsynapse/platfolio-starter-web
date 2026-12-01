@@ -4,6 +4,7 @@
   "type": "module",
   "version": "0.1.1",
   "dependencies": {
-    "openid-client": "6.9.1"
+    "openid-client": "6.9.1",
+    "pg": "8.23.1"
   }
 }

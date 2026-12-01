@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { starterIdentity } from './identity.mjs';
+import { recoveryProbe } from './recovery.mjs';
 
 // A starter, not a framework: three routes that prove the wiring is real, and nothing that has to be
 // deleted before it becomes your application.
@@ -8,12 +9,15 @@ const brand = process.env.UI_BRAND ?? 'Starter';
 const started = new Date().toISOString();
 const db = process.env.DATABASE_URL ? 'configured' : 'absent';
 const identity = await starterIdentity(process.env).catch(() => { throw new Error('Starter Web could not verify its application identity configuration'); });
+const recover = await recoveryProbe(process.env).catch(() => { throw new Error('Starter Web could not open its recovery schema'); });
 
 const page = `< <!doctype html><meta charset=utf-8><title>${brand}</title>
 <style>body{font:16px/1.5 system-ui;max-width:60ch;margin:4rem auto;padding:0 1rem}code{background:#eee;padding:.15em .35em;border-radius:4px}</style>
 <h1>${brand}</h1>
 <p>Running on platfolio. This page and the JSON API below are served by the same process.</p>
 ${identity ? '<p><a href="/login">Sign in</a><br><a href="/api/session">Check your session</a></p>' : ''}
+${recover?.seed ? '<form action="/api/recovery-probe" method="post"><button>Write recovery test record</button></form>' : ''}
+${recover ? '<p><a href="/api/recovery-probe">Read recovery test record</a></p>' : ''}
 <ul>
   <li><code>GET /api/ping</code> — liveness plus what the app can see</li>
   <li><code>GET /healthz</code> — the route platfolio's healthcheck calls</li>
@@ -23,6 +27,16 @@ ${identity ? '<p><a href="/login">Sign in</a><br><a href="/api/session">Check yo
 async function handle(req, res) {
   const path = (req.url ?? '/').split('?')[0];
   if (identity && await identity(req, res, path)) return;
+  if (recover && path === '/api/recovery-probe' && (req.method === 'GET' || req.method === 'POST' && recover.seed)) {
+    try {
+      if (req.method === 'POST') await recover.seed();
+      const evidence = await recover.read();
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(evidence));
+    } catch {
+      res.writeHead(503, { 'cache-control': 'no-store' }).end('The recovery probe is unavailable.');
+    }
+    return;
+  }
   if (path === '/healthz') { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, database: db, started })); return; }
   if (path === '/api/ping') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ pong: Date.now(), service: 'starter-web', brand, database: db })); return; }
   if (path === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(page.replace('<', '')); return; }
