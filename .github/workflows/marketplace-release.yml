@@ -1,13 +1,14 @@
 name: Publish Starter Web to Platfolio
 on:
-  repository_dispatch:
-    types: [platfolio_publish]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release approval from the Platfolio hub
+        required: true
+        type: string
 permissions:
   contents: read
   id-token: write
-concurrency:
-  group: marketplace-release-${{ github.event.client_payload.platform_id }}-${{ github.event.client_payload.version }}
-  cancel-in-progress: false
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -15,33 +16,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Validate the release and tools pins
-        env:
-          RELEASE_VERSION: ${{ github.event.client_payload.version }}
-          RELEASE_TOOLS_REF: ${{ github.event.client_payload.tools_commit }}
-        run: |
-          [[ "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          [[ "$RELEASE_TOOLS_REF" =~ ^[a-f0-9]{40}$ ]]
-      - name: Build the reviewed source once
-        if: ${{ !github.event.client_payload.spoke_digest }}
-        env:
-          RELEASE_VERSION: ${{ github.event.client_payload.version }}
-        run: |
-          schema=
-          case "$RELEASE_VERSION" in
-            0.1.4) schema=1 ;;
-            0.1.5) schema=2 ;;
-          esac
-          docker build --build-arg "RECOVERY_SCHEMA=$schema" --label "org.opencontainers.image.version=$RELEASE_VERSION" --tag starter-web:release .
-      - name: Declare the recovery schema for the rehearsal images
-        if: ${{ !github.event.client_payload.spoke_digest }}
-        env:
-          RELEASE_VERSION: ${{ github.event.client_payload.version }}
-        run: |
-          case "$RELEASE_VERSION" in
-            0.1.4) sed -i '/^platform:$/a\  dataRecovery: { schema: starter-web-1, service: web, path: /api/recovery-probe }' platfolio.marketplace.yaml ;;
-            0.1.5) sed -i '/^platform:$/a\  dataRecovery: { schema: starter-web-2, previousSchema: starter-web-1, service: web, path: /api/recovery-probe }' platfolio.marketplace.yaml ;;
-          esac
       - uses: actions/checkout@v7
         with:
           repository: fractalsynapse/platfolio
@@ -51,10 +25,12 @@ jobs:
           persist-credentials: false
       - name: Use the exact integrated publishing tools
         env:
-          RELEASE_TOOLS_REF: ${{ github.event.client_payload.tools_commit }}
+          RELEASE_APPROVAL: ${{ inputs.release }}
         run: |
-          git -C .publisher-tools merge-base --is-ancestor "$RELEASE_TOOLS_REF" HEAD
-          git -C .publisher-tools checkout --detach "$RELEASE_TOOLS_REF"
+          set -euo pipefail
+          tools_ref=$(jq -er '.toolsCommit | select(test("^[a-f0-9]{40}$"))' <<< "$RELEASE_APPROVAL")
+          git -C .publisher-tools merge-base --is-ancestor "$tools_ref" HEAD
+          git -C .publisher-tools checkout --detach "$tools_ref"
       - uses: actions/setup-node@v7
         with:
           node-version-file: .publisher-tools/.nvmrc
@@ -62,30 +38,19 @@ jobs:
       - name: Install the pinned publishing tools
         working-directory: .publisher-tools
         run: pnpm install --frozen-lockfile
-      - name: Push and publish the exact digest
+      - name: Publish only the approved private image digest
         working-directory: .publisher-tools
         env:
-          INTENT: ${{ github.event.client_payload.intent_id }}
-          RELEASE_VERSION: ${{ github.event.client_payload.version }}
-          MARKETPLACE_API: ${{ github.event.client_payload.api }}
-          MARKETPLACE_PUBLISHER_TEAM: ${{ github.event.client_payload.team_id }}
-          MARKETPLACE_PLATFORM: ${{ github.event.client_payload.platform_id }}
-          MARKETPLACE_OFFER: ${{ github.event.client_payload.offer }}
-          SPOKE_DIGEST: ${{ github.event.client_payload.spoke_digest }}
+          RELEASE_APPROVAL: ${{ inputs.release }}
           PLATFOLIO_CI_IMAGE: ${{ vars.PLATFOLIO_CI_IMAGE }}
           PLATFOLIO_CI_MARKETPLACE_API: ${{ vars.PLATFOLIO_CI_MARKETPLACE_API }}
           PLATFOLIO_CI_REGISTRY_USER: ${{ secrets.PLATFOLIO_CI_REGISTRY_USER }}
           PLATFOLIO_CI_REGISTRY_PASSWORD: ${{ secrets.PLATFOLIO_CI_REGISTRY_PASSWORD }}
         run: |
           set -euo pipefail
-          source_args=(--image starter-web:release)
-          if [[ -n "$SPOKE_DIGEST" ]]; then
-            [[ "$MARKETPLACE_API" == "$PLATFOLIO_CI_MARKETPLACE_API" ]]
-            [[ "$SPOKE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
-            source_args=(--spoke-digest "$SPOKE_DIGEST")
-          fi
+          read_field() { jq -er --arg key "$1" '.[$key] | select(type == "string" and length > 0)' <<< "$RELEASE_APPROVAL"; }
           pnpm exec tsx scripts/publish-marketplace-bundle.ts \
-            --api "$MARKETPLACE_API" --team "$MARKETPLACE_PUBLISHER_TEAM" --platform "$MARKETPLACE_PLATFORM" \
-            --intent "$INTENT" --version "$RELEASE_VERSION" --offer "$MARKETPLACE_OFFER" \
+            --api "$PLATFOLIO_CI_MARKETPLACE_API" --team "$(read_field teamId)" --platform "$(read_field platformId)" \
+            --intent "$(read_field intentId)" --version "$(read_field version)" --offer "$(read_field offer)" \
             --compose "$GITHUB_WORKSPACE/compose.yaml" --inventory "$GITHUB_WORKSPACE/environment.yaml" \
-            --configuration "$GITHUB_WORKSPACE/platfolio.marketplace.yaml" --service web "${source_args[@]}"
+            --configuration "$GITHUB_WORKSPACE/platfolio.marketplace.yaml" --service web --spoke-digest "$(read_field spokeDigest)"
