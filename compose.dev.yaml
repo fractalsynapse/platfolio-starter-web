@@ -15,6 +15,7 @@ services:
       dockerfile: Dockerfile
     environment:
       NODE_ENV: development
+      PLATFOLIO_FEEDBACK_IFRAME:
       # Loopback credentials, dev-only. The production description names its database as a managed resource and
       # the provider resolves the URL at deploy time; locally that role is this container.
       DATABASE_URL: postgres://postgres:dev-only@db:5432/app

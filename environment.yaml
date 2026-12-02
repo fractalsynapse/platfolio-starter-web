@@ -32,3 +32,4 @@ variables:
 - { name: OIDC_REDIRECT_URI, kind: value, secret: false, environments: all, service: web, deployedTo: tenant:to-supply, note: The approved callback placed with the client configuration. }
 - { name: OIDC_CLIENT_SECRET, kind: output, secret: true, environments: all, service: web, from: 'identity#client_secret', deployedTo: tenant:to-supply, note: OpenBao placement for a confidential client. }
 - { name: HOST, kind: value, secret: false, environments: all, service: web, deployedTo: tenant:to-supply, note: Optional listen address. }
+- { name: PLATFOLIO_FEEDBACK_IFRAME, kind: value, secret: false, environments: all, service: web, deployedTo: tenant:to-supply, note: The approved Platfolio support iframe URL for this app origin. }
