@@ -47,6 +47,13 @@ session. Sign-in uses the authorization code flow with PKCE. The app keeps sessi
 in memory and clears sessions on a restart. HTTP origins are accepted on IPv4 loopback
 for local testing.
 
+## Embed feedback
+
+Select the approved Starter Web origin from the feedback project on the Platfolio hub.
+Set `PLATFOLIO_FEEDBACK_IFRAME` to the `src` URL in the copied iframe code.
+The header opens the publisher's iframe. Its host bridge supplies the current path
+and creates a redacted layout preview on request. The app runs normally if the setting is unset.
+
 ## Publish an OCI release to Platfolio
 
 In the hub team's **Connections → Publish from GitHub**, install the GitHub App for this repository
