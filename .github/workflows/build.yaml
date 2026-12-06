@@ -1,0 +1,83 @@
+name: Build Starter Web for Platfolio
+run-name: Platfolio build ${{ inputs.build_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        description: Build and attempt assigned by the Platfolio spoke
+        required: true
+        type: string
+      source_commit:
+        description: Exact source commit reviewed by the Platfolio spoke
+        required: true
+        type: string
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      BUILD_ID: ${{ inputs.build_id }}
+      SOURCE_COMMIT: ${{ inputs.source_commit }}
+      SPOKE_API: ${{ vars.PLATFOLIO_BUILD_SPOKE_API }}
+    steps:
+      - name: Verify build assignment
+        run: |
+          set -euo pipefail
+          if [[ ! "$BUILD_ID" =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}-([1-9][0-9]{0,2}|1000)$ ||
+                "$SOURCE_COMMIT" != "$GITHUB_SHA" || "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
+            echo 'Start this build from Platfolio for the reviewed source commit.'
+            exit 1
+          fi
+          if [[ ! "$SPOKE_API" =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?/?$ ]]; then
+            echo 'Set PLATFOLIO_BUILD_SPOKE_API to the HTTPS origin of the private spoke API.'
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build and push the Compose web service
+        id: image
+        env:
+          IMAGE: ${{ vars.PLATFOLIO_BUILD_IMAGE }}
+          REGISTRY_USER: ${{ secrets.PLATFOLIO_BUILD_REGISTRY_USER }}
+          REGISTRY_PASSWORD: ${{ secrets.PLATFOLIO_BUILD_REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$IMAGE" =~ ^[a-zA-Z0-9.-]+(:[0-9]+)?/platfolio/[a-f0-9]{64}/projects/[a-z0-9]+(-[a-z0-9]+)*/web$ ||
+                -z "$REGISTRY_USER" || -z "$REGISTRY_PASSWORD" ]]; then
+            echo 'Configure the scoped spoke registry repository and its CI key.'
+            exit 1
+          fi
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          export DOCKER_CONFIG="$scratch/docker"
+          printf '%s' "$REGISTRY_PASSWORD" | docker login "${IMAGE%%/*}" --username "$REGISTRY_USER" --password-stdin
+          reference="$IMAGE:build-$BUILD_ID"
+          printf 'services:\n  web:\n    image: "%s"\n' "$reference" > "$scratch/image.yaml"
+          docker compose -f compose.yaml -f "$scratch/image.yaml" build --push web
+          digest=$(docker buildx imagetools inspect "$reference" --format '{{.Manifest.Digest}}')
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf 'repository=%s\ndigest=%s\n' "${IMAGE#*/}" "$digest" >> "$GITHUB_OUTPUT"
+      - name: Report the immutable image to the private spoke
+        env:
+          REPOSITORY: ${{ steps.image.outputs.repository }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          endpoint="${SPOKE_API%/}/api/v2/worker/release-artifacts"
+          audience=$(jq -nr --arg audience "$endpoint#$BUILD_ID" '$audience | @uri')
+          token=$(curl --fail --silent --show-error --proto '=https' --max-time 15 \
+            --header "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$audience" | jq -er '.value')
+          printf '::add-mask::%s\n' "$token"
+          report=$(jq -cn --arg repository "$REPOSITORY" --arg digest "$DIGEST" \
+            --arg observedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{connectionId:"included", $observedAt, artifacts:[{service:"web", $repository, $digest}]}')
+          curl --fail --silent --show-error --proto '=https' --max-time 15 --retry 8 --retry-max-time 90 \
+            --header "Authorization: Bearer $token" --header "Idempotency-Key: $BUILD_ID" \
+            --header 'Content-Type: application/json' --data-binary "$report" "$endpoint" | jq -e '.accepted == true'
+          printf 'Private image digest %s\n' "$DIGEST" >> "$GITHUB_STEP_SUMMARY"

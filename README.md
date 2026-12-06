@@ -58,7 +58,25 @@ a scoped upload grant using its job identity, and publishes the exact digest wit
 `environment.yaml`, and the deployment settings in `platfolio.marketplace.yaml`. The same Compose file
 works for local development. GitHub Actions shows the build and publication result.
 
-## Push an image to your private spoke
+## Build from your private Platfolio workspace
+
+In **Connections → Container registry**, create a push/pull key for the app's
+`projects/<app-slug>/web` repository. Use the full image repository shown by
+Platfolio, including the registry hostname and team namespace.
+
+In the GitHub repository's Actions settings, set `PLATFOLIO_BUILD_IMAGE` to that
+image repository and `PLATFOLIO_BUILD_SPOKE_API` to the spoke's HTTPS API origin.
+Store the registry username and password as Actions secrets
+`PLATFOLIO_BUILD_REGISTRY_USER` and `PLATFOLIO_BUILD_REGISTRY_TOKEN`.
+
+Import this repository's Compose file at its full default-branch commit. From
+the app environment's **Configuration** page, select **Build from GitHub** with
+`build.yaml`. The workflow builds the `web` service from Compose, pushes to the
+spoke registry, and reports the digest to the spoke using GitHub's job identity.
+Review that digest in the build evidence before deploying. Retry failed builds
+from Platfolio so it can track the new run against the same commit.
+
+### Push an image for marketplace publication
 
 In your spoke team's **Connections → Private CI registry**, create a CI key for this repository.
 In the GitHub repository's Actions settings, save the image repository as the variable
