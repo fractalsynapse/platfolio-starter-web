@@ -31,4 +31,8 @@ variables:
 - { name: OIDC_CLIENT_ID, kind: output, secret: false, environments: all, service: web, from: 'identity#client_id', deployedTo: tenant:to-supply, note: Per-environment application client. }
 - { name: OIDC_REDIRECT_URI, kind: value, secret: false, environments: all, service: web, deployedTo: tenant:to-supply, note: The approved callback placed with the client configuration. }
 - { name: OIDC_CLIENT_SECRET, kind: output, secret: true, environments: all, service: web, from: 'identity#client_secret', deployedTo: tenant:to-supply, note: OpenBao placement for a confidential client. }
+- { name: OIDC_APP_INVITE_ROLE, kind: value, default: '', secret: false, environments: all, service: web, deployedTo: platform:default, note: Optional app role for invited users and reviewed public registration. An empty value closes enrollment. }
+- { name: OIDC_APP_ACCOUNTS, kind: secret, required: false, secret: true, environments: all, service: web, deployedTo: tenant:to-supply, note: Private application account links and the app role. }
+- { name: OIDC_SUCCESSOR_CLIENT, kind: secret, required: false, secret: true, environments: all, service: web, deployedTo: tenant:to-supply, note: Candidate issuer and client credential for reviewed migration. }
+- { name: OIDC_SUCCESSOR_CHECK, kind: secret, required: false, secret: true, environments: all, service: web, deployedTo: tenant:to-supply, note: Expiring candidate check and proof read key. }
 - { name: HOST, kind: value, secret: false, environments: all, service: web, deployedTo: tenant:to-supply, note: Optional listen address. }
