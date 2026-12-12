@@ -22,6 +22,7 @@ jobs:
       BUILD_ID: ${{ inputs.build_id }}
       SOURCE_COMMIT: ${{ inputs.source_commit }}
       SPOKE_API: ${{ vars.PLATFOLIO_BUILD_SPOKE_API }}
+      SOURCE_REHEARSAL: ${{ github.ref == 'refs/tags/0.1.1-staging.1' }}
     steps:
       - name: Verify build assignment
         run: |
@@ -31,7 +32,7 @@ jobs:
             echo 'Start this build from Platfolio for the reviewed source commit.'
             exit 1
           fi
-          if [[ ! "$SPOKE_API" =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?/?$ ]]; then
+          if [[ "$SOURCE_REHEARSAL" != true && ! "$SPOKE_API" =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?/?$ ]]; then
             echo 'Set PLATFOLIO_BUILD_SPOKE_API to the HTTPS origin of the private spoke API.'
             exit 1
           fi
@@ -39,7 +40,14 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Verify the staging source starter
+        if: github.ref == 'refs/tags/0.1.1-staging.1'
+        run: |
+          set -euo pipefail
+          docker compose config --quiet
+          docker compose build web
       - name: Build and push the Compose web service
+        if: github.ref != 'refs/tags/0.1.1-staging.1'
         id: image
         env:
           IMAGE: ${{ vars.PLATFOLIO_BUILD_IMAGE }}
@@ -63,6 +71,7 @@ jobs:
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
           printf 'repository=%s\ndigest=%s\n' "${IMAGE#*/}" "$digest" >> "$GITHUB_OUTPUT"
       - name: Report the immutable image to the private spoke
+        if: github.ref != 'refs/tags/0.1.1-staging.1'
         env:
           REPOSITORY: ${{ steps.image.outputs.repository }}
           DIGEST: ${{ steps.image.outputs.digest }}
