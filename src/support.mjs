@@ -37,7 +37,7 @@ export function starterSupport(value) {
     style: `
       .starter-layout {--host-height:100dvh; background:Canvas;color:CanvasText;color-scheme:light dark}
       .starter-pane {min-width:0;block-size:var(--host-height);overflow:auto;scrollbar-width:none}
-      .starter-viewport {position:relative;isolation:isolate;display:flow-root;overflow:auto;
+      .starter-viewport {position:relative;isolation:isolate;contain:layout paint;display:flow-root;overflow:auto;
         block-size:100%;inline-size:var(--host-width,100%);background:Canvas}
       .starter-content {max-width:60ch;margin:4rem auto;padding:0 1rem}
       .starter-content code {background:color-mix(in srgb,CanvasText 9%,Canvas)}

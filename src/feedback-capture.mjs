@@ -4,7 +4,7 @@ export function captureSupported() {
   const devices = navigator.mediaDevices;
   return typeof devices?.setCaptureHandleConfig === 'function' && typeof devices.getDisplayMedia === 'function' &&
     typeof globalThis.CropTarget?.fromElement === 'function' &&
-    typeof HTMLVideoElement.prototype.requestVideoFrameCallback === 'function';
+    typeof globalThis.MediaStreamTrackProcessor === 'function';
 }
 
 function measure(host) {
@@ -12,8 +12,8 @@ function measure(host) {
   const ratio = devicePixelRatio;
   const viewport = visualViewport;
   if (!viewport || viewport.scale !== 1 || viewport.offsetLeft || viewport.offsetTop ||
-      bounds.left < 0 || bounds.top < 0 || bounds.width < 1 || bounds.height < 1 ||
-      bounds.right > document.documentElement.clientWidth || bounds.bottom > document.documentElement.clientHeight) {
+      bounds.left !== 0 || bounds.top !== 0 || bounds.width < 1 || bounds.height < 1 ||
+      bounds.right !== innerWidth || bounds.bottom !== innerHeight) {
     throw new Error('Unverified capture geometry');
   }
   const masks = [];
@@ -48,10 +48,14 @@ export async function captureHost(host) {
   let changed = false;
   let stream;
   let timer;
-  const video = document.createElement('video');
+  let reader;
+  let frame;
   observer.observe(host, { attributes: true, childList: true, subtree: true, characterData: true });
   try {
     devices.setCaptureHandleConfig({ exposeOrigin: true, permittedOrigins: [location.origin], handle });
+    // Let the closed dock paint before the chooser can start sampling the tab.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    if (!navigator.userActivation.isActive) throw new Error('Capture gesture expired');
     stream = await devices.getDisplayMedia({
       video: { displaySurface: 'browser', width: { ideal: screen.width * devicePixelRatio },
         height: { ideal: screen.height * devicePixelRatio } },
@@ -64,36 +68,34 @@ export async function captureHost(host) {
     };
     if (!track?.cropTo || !matchesHost()) throw new Error('Select this tab');
     track.addEventListener('capturehandlechange', () => { changed = true; });
-    await Promise.race([firstFrame(track, video, host), new Promise((_, reject) => {
+    const deadline = new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error('Capture timed out')), 3000);
-    })]);
-    if (observer.takeRecords().length || changed || !matchesHost() || document.activeElement !== focus ||
-        original.state !== measure(host).state || video.videoWidth !== original.width || video.videoHeight !== original.height) {
+    });
+    // Subscribe early so static pages have a consumer for the first frame. The
+    // geometry check guarantees that the initial tab frame has the same bounds.
+    reader = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable.getReader();
+    await Promise.race([CropTarget.fromElement(host).then(target => track.cropTo(target)), deadline]);
+    ({ value: frame } = await Promise.race([reader.read(), deadline]));
+    if (!frame || observer.takeRecords().length || changed || !matchesHost() || document.activeElement !== focus ||
+        original.state !== measure(host).state || frame.displayWidth !== original.width || frame.displayHeight !== original.height ||
+        frame.visibleRect.width !== original.width || frame.visibleRect.height !== original.height) {
       throw new Error('The selected tab or host state changed');
     }
     const canvas = document.createElement('canvas');
     canvas.width = original.width;
     canvas.height = original.height;
     const context = canvas.getContext('2d', { alpha: false });
-    context.drawImage(video, 0, 0);
+    context.drawImage(frame, 0, 0);
     paintMasks(context, original.masks);
     return canvas;
   } finally {
     clearTimeout(timer);
     observer.disconnect();
+    frame?.close();
+    void reader?.cancel().catch(() => {});
     for (const track of stream?.getTracks() ?? []) track.stop();
-    video.srcObject = null;
     devices.setCaptureHandleConfig({ exposeOrigin: false, permittedOrigins: [], handle: '' });
   }
-}
-
-async function firstFrame(track, video, host) {
-  await track.cropTo(await CropTarget.fromElement(host));
-  if (track.readyState !== 'live') throw new Error('Capture ended before a frame was available');
-  video.muted = true;
-  video.srcObject = new MediaStream([track]);
-  await video.play();
-  await new Promise(resolve => video.requestVideoFrameCallback(resolve));
 }
 
 export function previewCapture(root, captured, accept, notify) {
