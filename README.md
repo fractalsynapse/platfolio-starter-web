@@ -47,6 +47,42 @@ session. Sign-in uses the authorization code flow with PKCE. The app keeps sessi
 in memory and clears sessions on a restart. HTTP origins are accepted on IPv4 loopback
 for local testing.
 
+### Check a successor issuer
+
+Keep the active `OIDC_*` binding while checking a successor. For the reference app's opt-in account policy,
+`OIDC_APP_ACCOUNTS` holds the expected `role` and an `accounts` array. Each account has `id` and an `identities`
+list of explicit `issuer` and `subject` pairs. Both issuers must send exactly that role in the verified ID token’s
+`app_roles` array. Set `verificationAccount` to the ID the app should use during the rehearsal. The account
+selection stays with the app. The application does not link identities based on email.
+
+The worker supplies `OIDC_SUCCESSOR_CLIENT` with the candidate issuer, client, credential, and exact current callback.
+It sets `OIDC_SUCCESSOR_CHECK` with the expiring challenge and private read and policy keys. Use
+`/auth/verify-successor` to check the candidate while the original session remains active.
+
+After a separate approval, the worker sets the successor as the active client and issues a fresh challenge naming
+that client. Use the same verification link to complete active sign-in and create a real app session. The worker reads
+the expiring verdict and a keyed tag for the selected account and role at `/api/identity-transition`. It uses the tag
+to check that both sign-ins exercised the same app policy before retiring the former client.
+
+The spoke worker can read the configured role at `POST /api/platfolio/app-access`. The app verifies a
+short-lived request signed for its active issuer, client, and callback. The response is signed for the
+same request. Set `OIDC_APP_INVITE_ROLE` to an app role slug such as `app-member` to turn on invite-only
+access with a confidential identity binding and `DATABASE_URL`. Leave the setting empty for closed
+enrollment. An owner sends invitations from Configuration in the private workspace. The app requires a
+verified address from the configured issuer and explicit role acceptance. Invitations expire after seven
+days. The application stores grants in PostgreSQL and checks them whenever the invited user uses an app
+session. The role applies to this app client and callback. An invitee can use an existing account or create
+one when the configured application realm supports account creation and email verification.
+
+An owner can enable public registration through a separate review in the selected environment. The
+application realm must advertise OIDC account creation and have working email verification. Starter Web
+checks the verified email and grants only the configured app role. Closing enrollment disables new
+registrations and pending invitation acceptance. Existing grants remain usable until individually revoked.
+
+An app owner can review removal of a specific app grant in the private workspace. Starter Web checks the
+reviewed grant revision and approval deadline before changing the row. It denies further requests made
+with that grant, including requests from a session created before the removal.
+
 ## Embed feedback
 
 Select the approved Starter Web origin from the feedback project on the Platfolio hub.
@@ -74,7 +110,25 @@ a scoped upload grant using its job identity, and publishes the exact digest wit
 `environment.yaml`, and the deployment settings in `platfolio.marketplace.yaml`. The same Compose file
 works for local development. GitHub Actions shows the build and publication result.
 
-## Push an image to your private spoke
+## Build from your private Platfolio workspace
+
+In **Connections → Container registry**, create a push/pull key for the app's
+`projects/<app-slug>/web` repository. Use the full image repository shown by
+Platfolio, including the registry hostname and team namespace.
+
+In the GitHub repository's Actions settings, set `PLATFOLIO_BUILD_IMAGE` to that
+image repository and `PLATFOLIO_BUILD_SPOKE_API` to the spoke's HTTPS API origin.
+Store the registry username and password as Actions secrets
+`PLATFOLIO_BUILD_REGISTRY_USER` and `PLATFOLIO_BUILD_REGISTRY_TOKEN`.
+
+Import this repository's Compose file at its full default-branch commit. From
+the app environment's **Configuration** page, select **Build from GitHub** with
+`build.yaml`. The workflow builds the `web` service from Compose, pushes to the
+spoke registry, and reports the digest to the spoke using GitHub's job identity.
+Review that digest in the build evidence before deploying. Retry failed builds
+from Platfolio so it can track the new run against the same commit.
+
+### Push an image for marketplace publication
 
 In your spoke team's **Connections → Private CI registry**, create a CI key for this repository.
 In the GitHub repository's Actions settings, save the image repository as the variable

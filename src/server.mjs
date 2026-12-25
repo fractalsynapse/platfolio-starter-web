@@ -21,12 +21,13 @@ const db = process.env.DATABASE_URL ? 'configured' : 'absent';
 const identity = await starterIdentity(process.env).catch(() => { throw new Error('Starter Web could not verify its application identity configuration'); });
 const recover = await recoveryProbe(process.env).catch(() => { throw new Error('Starter Web could not open its recovery schema'); });
 
-const page = `<!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1"><title>${label}</title>
+const page = registration => `<!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1"><title>${label}</title>
 <style>body{font:16px/1.5 system-ui;margin:0} .starter-content{max-width:60ch;margin:4rem auto;padding:0 1rem}code{background:#eee;padding:.15em .35em;border-radius:4px}${support?.style ?? ''}</style>
 <div class="starter-layout"><div class="starter-pane"><div class="starter-viewport"><div class="starter-content">
 <header><h1>${label}</h1>${support?.button ?? ''}</header><main>
 <p>Running on platfolio. This page and the JSON API below are served by the same process.</p>
 ${identity ? '<p><a href="/login">Sign in</a><br><a href="/api/session">Check your session</a></p>' : ''}
+${registration ? '<p><a href="/register">Create an app account</a></p>' : ''}
 ${recover?.seed ? '<form action="/api/recovery-probe" method="post"><button>Write recovery test record</button></form>' : ''}
 ${recover ? '<p><a href="/api/recovery-probe">Read recovery test record</a></p>' : ''}
 <ul>
@@ -57,9 +58,10 @@ async function handle(req, res) {
     return;
   }
   if (path === '/') {
+    const registration = await identity?.registrationOpen();
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8',
       ...(support ? { 'content-security-policy': 'frame-src ' + support.origin,
-        'permissions-policy': 'display-capture=(self)' } : {}) }).end(page);
+        'permissions-policy': 'display-capture=(self)' } : {}) }).end(page(registration));
     return;
   }
   res.writeHead(404, { 'content-type': 'text/plain' }).end('not found\n');
