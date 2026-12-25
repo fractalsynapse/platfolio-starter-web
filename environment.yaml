@@ -36,3 +36,4 @@ variables:
 - { name: OIDC_SUCCESSOR_CLIENT, kind: secret, required: false, secret: true, environments: all, service: web, deployedTo: tenant:to-supply, note: Candidate issuer and client credential for reviewed migration. }
 - { name: OIDC_SUCCESSOR_CHECK, kind: secret, required: false, secret: true, environments: all, service: web, deployedTo: tenant:to-supply, note: Expiring candidate check and proof read key. }
 - { name: HOST, kind: value, secret: false, environments: all, service: web, deployedTo: tenant:to-supply, note: Optional listen address. }
+- { name: PLATFOLIO_FEEDBACK_IFRAME, kind: value, secret: false, environments: all, service: web, deployedTo: tenant:to-supply, note: The approved Platfolio support iframe URL for this app origin. }

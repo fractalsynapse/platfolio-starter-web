@@ -83,6 +83,24 @@ An app owner can review removal of a specific app grant in the private workspace
 reviewed grant revision and approval deadline before changing the row. It denies further requests made
 with that grant, including requests from a session created before the removal.
 
+## Embed feedback
+
+Select the approved Starter Web origin from the feedback project on the Platfolio hub.
+Set `PLATFOLIO_FEEDBACK_IFRAME` to the `src` URL in the copied iframe code.
+The header opens the publisher's iframe beside the app on desktop and below it on compact
+screens. The app keeps its scroll, form and dialog state while the dock is open. The iframe
+receives the current path without query parameters. When extending the app, keep its
+dialogs and popovers scoped inside the app pane so they can stay open alongside the dock.
+The app runs normally if the setting is unset.
+
+Use **Capture current page** or **Alt+Shift+S** and select the current tab in a browser
+with Capture Handle, Region Capture, and support for reading video frames locally. Starter Web verifies the selected tab and the
+app viewport. It covers form fields, embedded media, and elements marked
+`data-feedback-redact` or `data-private` before showing a preview. You can drag over other
+areas, undo your last mask, or discard the capture. The connected feedback iframe receives
+the flattened PNG after **Use redacted screenshot**. If capture is unavailable, you can
+still submit text or upload a file through the iframe.
+
 ## Publish an OCI release to Platfolio
 
 In the hub team's **Connections → Publish from GitHub**, install the GitHub App for this repository
